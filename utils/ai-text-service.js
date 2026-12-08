@@ -101,6 +101,15 @@ const PROVIDERS = {
     local: true,
     cli: 'codex',
   },
+  agy_cli: {
+    name: 'Antigravity CLI (Gemini)',
+    baseURL: null,
+    defaultModel: 'cli-default',
+    models: ['cli-default'],
+    envKey: 'AGY_CLI',
+    local: true,
+    cli: 'agy',
+  },
   local_llm: {
     name: 'Local OpenAI-Compatible (LM Studio / vLLM)',
     baseURL: 'http://127.0.0.1:1234/v1',
@@ -151,6 +160,7 @@ class AITextService {
         (id === 'local_llm' ? process.env.LOCAL_LLM_MODEL : null) ||
         (id === 'claude_cli' ? process.env.CLAUDE_CLI_MODEL : null) ||
         (id === 'codex_cli' ? process.env.CODEX_CLI_MODEL : null) ||
+        (id === 'agy_cli' ? process.env.AGY_CLI_MODEL : null) ||
         undefined;
       add(new AITextService(
         { aiProvider: { provider: id, apiKey: preset.local ? undefined : envVal, model } },

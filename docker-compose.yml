@@ -41,6 +41,8 @@ services:
       - CODEX_CLI=${CODEX_CLI:-}
       - CLAUDE_CLI_MODEL=${CLAUDE_CLI_MODEL:-}
       - CODEX_CLI_MODEL=${CODEX_CLI_MODEL:-}
+      - AGY_CLI=${AGY_CLI:-}
+      - AGY_CLI_MODEL=${AGY_CLI_MODEL:-}
     volumes:
       - ./data:/app/data
       - ./config:/app/config
@@ -48,6 +50,7 @@ services:
       - ./uploads:/app/uploads
       - ./cli-auth/claude:/home/node/.claude
       - ./cli-auth/codex:/home/node/.codex
+      - ./cli-auth/agy:/home/node/.gemini
 
   # Optional 100% local LLM stack: run `docker compose --profile local up`
   ollama:

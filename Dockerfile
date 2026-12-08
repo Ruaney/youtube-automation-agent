@@ -27,6 +27,12 @@ RUN npm install -g @anthropic-ai/claude-code @openai/codex && npm cache clean --
 ENV CLAUDE_CONFIG_DIR=/home/node/.claude \
     CODEX_HOME=/home/node/.codex
 
+# Antigravity CLI (agy), Google's official native installer. Settings/login live
+# in /home/node/.gemini (mounted from ./cli-auth/agy).
+RUN HOME=/tmp/agy-install bash -c 'curl -fsSL https://antigravity.google/cli/install.sh | bash' \
+    && install -m 0755 "$(find /tmp/agy-install -type f -name agy | head -1)" /usr/local/bin/agy \
+    && rm -rf /tmp/agy-install
+
 # Free narration with no API key: Microsoft Edge neural voices (EDGE_TTS_VOICE).
 RUN python3 -m venv /opt/edge-tts && /opt/edge-tts/bin/pip install --no-cache-dir edge-tts \
     && ln -s /opt/edge-tts/bin/edge-tts /usr/local/bin/edge-tts

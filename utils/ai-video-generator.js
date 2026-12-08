@@ -10,6 +10,7 @@ const { Logger } = require('./logger');
 const { runFFmpeg, getMediaDuration, checkFFmpeg, ffmpegInstallHint } = require('./ffmpeg');
 const { MediaGenerationService } = require('./media-generation-service');
 const { StockBRollService } = require('./stock-broll-service');
+const { FlowClipLibrary } = require('./flow-clip-library');
 const { buildBurnFilter } = require('./kinetic-captions-service');
 const {
   isLoudnormEnabled,
@@ -678,6 +679,36 @@ class AIVideoGenerator {
 
       // Optional free stock B-roll video clips (Pexels / Pixabay) when configured
       const studioSettings = await this.getStudioMediaSettings();
+
+      // Hand-made clips (e.g. from Google Flow) dropped into data/flow-clips/,
+      // matched to scenes by file name. Unmatched scenes go to WISHLIST.md.
+      if (String(process.env.FLOW_CLIPS_ENABLED ?? 'true').toLowerCase() !== 'false') {
+        const library = new FlowClipLibrary();
+        const scenePrompts = [
+          script?.hook?.text || script?.title,
+          ...((script?.mainContent?.sections || []).map(section => `${section.title || ''} ${typeof section.content === 'string' ? section.content : ''}`))
+        ].filter(Boolean);
+        const picks = await library.match(scenePrompts, { maxClips: Math.max(2, scenePrompts.length) });
+        await library.writeWishlist(script?.title, scenePrompts, picks);
+        if (picks.length) {
+          const totalSeconds = this.parseDurationSeconds(options.estimatedDuration || this.calculateScriptDuration(script));
+          const perScene = Math.max(4, totalSeconds / Math.max(scenePrompts.length, 1));
+          const clips = picks.map((pick, index) => ({
+            index, label: `Flow ${index + 1}`, path: pick.clip.path, duration: perScene, type: pick.clip.type
+          }));
+          const produced = await this.generateHybridVideo(clips, visualAssets, audioPath, outputPath, totalSeconds, options);
+          await library.markUsed(picks);
+          this.lastVideoResult = {
+            requestedProvider: 'flow_clips', actualProvider: 'flow_clips', model: 'manual-library', mode: 'flow_clips',
+            generatedSeconds: 0, tasks: [],
+            scenes: picks.map((pick, index) => ({
+              index, label: `Flow clip ${index + 1}`, prompt: pick.prompt, duration: perScene,
+              path: pick.clip.path, provider: 'flow_clips', model: pick.clip.name
+            }))
+          };
+          return produced;
+        }
+      }
       if (this.stockBRoll?.isAvailable() && studioSettings.stockBrollEnabled) {
         const prompts = [
           script?.hook?.text || script?.title,
@@ -774,7 +805,7 @@ class AIVideoGenerator {
   async generateHybridVideo(clips, visualAssets, audioPath, outputPath, totalDuration, options = {}) {
     if (!(await checkFFmpeg())) throw new Error(ffmpegInstallHint());
     const validImages = await this.filterLocalImageAssets(visualAssets);
-    const segments = clips.map(clip => ({ type: 'video', path: clip.path, duration: clip.duration }));
+    const segments = clips.map(clip => ({ type: clip.type === 'image' ? 'image' : 'video', path: clip.path, duration: clip.duration }));
     const generatedDuration = segments.reduce((sum, item) => sum + item.duration, 0);
     const remaining = Math.max(0, this.parseDurationSeconds(totalDuration) - generatedDuration);
     if (remaining && validImages.length) {
@@ -1306,6 +1337,15 @@ class AIVideoGenerator {
     return null;
   }
 
+  async probeAudioSeconds(audioPath) {
+    try {
+      const seconds = Number(await getMediaDuration(audioPath));
+      return Number.isFinite(seconds) ? seconds : 0;
+    } catch (_error) {
+      return 0;
+    }
+  }
+
   async addAudioToVideo(videoPath, audioPath, outputPath, options = {}) {
     const hasRealAudio = await this.isUsableAudioFile(audioPath);
 
@@ -1327,6 +1367,14 @@ class AIVideoGenerator {
 
     const studioSettings = await this.getStudioMediaSettings();
     const videoInput = options.loopVideo ? ['-stream_loop', '-1', '-i', videoPath] : ['-i', videoPath];
+    // With a looped video input, -shortest does not stop FFmpeg when the video
+    // is stream-copied (it wrote until the disk filled). Cap the output at the
+    // narration length instead.
+    const loopCap = [];
+    if (options.loopVideo) {
+      const audioSeconds = await this.probeAudioSeconds(audioPath);
+      if (audioSeconds > 0) loopCap.push('-t', audioSeconds.toFixed(3));
+    }
     const bgmPath = options.disableBgm ? null : await this.resolveBgmTrack(options, studioSettings);
     const captionsPath = options.burnCaptions && options.captionsPath ? options.captionsPath : null;
     const bgmVolume = Math.min(0.6, Math.max(0.02, Number(options.bgmVolume ?? studioSettings.bgmVolume ?? 0.16)));
@@ -1367,10 +1415,10 @@ class AIVideoGenerator {
       } else {
         args.push('-c:v', 'copy');
       }
-      args.push('-c:a', 'aac', '-b:a', '192k', '-shortest', muxPath);
+      args.push('-c:a', 'aac', '-b:a', '192k', '-shortest', ...loopCap, muxPath);
       await runFFmpeg(args);
     } else {
-      await runFFmpeg(['-y', ...videoInput, '-i', audioPath, '-map', '0:v:0', '-map', '1:a:0', '-c:v', 'copy', '-c:a', 'aac', '-shortest', muxPath]);
+      await runFFmpeg(['-y', ...videoInput, '-i', audioPath, '-map', '0:v:0', '-map', '1:a:0', '-c:v', 'copy', '-c:a', 'aac', '-shortest', ...loopCap, muxPath]);
     }
 
     if (muxPath !== outputPath) {

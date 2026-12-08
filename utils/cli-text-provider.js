@@ -1,4 +1,4 @@
-// Text generation through a logged-in coding CLI (Claude Code or OpenAI Codex)
+// Text generation through a logged-in coding CLI (Claude Code, OpenAI Codex or Antigravity)
 // instead of an API key. Uses the CLI's own subscription login.
 //
 // Security notes:
@@ -43,6 +43,23 @@ const CLI_PRESETS = {
       '-',
     ],
   },
+  agy: {
+    name: 'Antigravity CLI (Gemini)',
+    bin: () => process.env.AGY_CLI_BIN || 'agy',
+    defaultModel: () => process.env.AGY_CLI_MODEL || '',
+    // agy print mode takes the prompt as a flag value (no plain-stdin mode), so it
+    // goes in one argv entry with '=' (never parsed as other flags; no shell).
+    // No --dangerously-skip-permissions: any tool call is soft-denied, and the
+    // terminal sandbox is on.
+    promptInArgs: true,
+    args: (model, _outFile, prompt) => [
+      `--prompt=${prompt}`,
+      '--output-format', 'text',
+      '--sandbox',
+      '--print-timeout', `${Math.ceil(Number(process.env.AI_CLI_TIMEOUT_MS || 300000) / 1000)}s`,
+      ...(model ? ['--model', model] : []),
+    ],
+  },
 };
 
 class CliTextProvider {
@@ -61,7 +78,10 @@ class CliTextProvider {
     const workDir = fs.mkdtempSync(path.join(os.tmpdir(), `ai-cli-${this.kind}-`));
     const outFile = path.join(workDir, 'last-message.txt');
     try {
-      const stdout = await this._run(this.preset.args(model, outFile), String(prompt), workDir);
+      const text0 = String(prompt);
+      const stdout = this.preset.promptInArgs
+        ? await this._run(this.preset.args(model, outFile, text0), '', workDir)
+        : await this._run(this.preset.args(model, outFile), text0, workDir);
       let text = stdout;
       if (this.kind === 'codex' && fs.existsSync(outFile)) text = fs.readFileSync(outFile, 'utf8');
       text = String(text || '').trim();
