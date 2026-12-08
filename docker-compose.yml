@@ -7,6 +7,8 @@ services:
       # Bound to host loopback by default so Docker iptables cannot expose unauthenticated routes on a VPS/LAN.
       # If you change BIND_HOST=0.0.0.0, set API_KEY and ALLOW_UNAUTHENTICATED_NETWORK=0.
       - "${BIND_HOST:-127.0.0.1}:${PORT:-3456}:3456"
+      # YouTube OAuth loopback callback (only used during sign-in), host loopback only.
+      - "127.0.0.1:${OAUTH_PORT:-8765}:${OAUTH_PORT:-8765}"
     environment:
       - HOST=0.0.0.0
       - PORT=3456
@@ -29,6 +31,10 @@ services:
       - CHANNEL_NAME=${CHANNEL_NAME:-Your Channel Name}
       # Use a logged-in CLI instead of an API key: set ONE of these to 1 in .env
       - AI_USE_ALL=${AI_USE_ALL:-}
+      - OAUTH_LISTEN_HOST=0.0.0.0
+      - YOUTUBE_REDIRECT_URI=${YOUTUBE_REDIRECT_URI:-http://127.0.0.1:8765/}
+      - TARGET_AUDIENCE=${TARGET_AUDIENCE:-}
+      - DEFAULT_PRIVACY_STATUS=${DEFAULT_PRIVACY_STATUS:-private}
       - CLAUDE_CLI=${CLAUDE_CLI:-}
       - CODEX_CLI=${CODEX_CLI:-}
       - CLAUDE_CLI_MODEL=${CLAUDE_CLI_MODEL:-}

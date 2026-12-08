@@ -45,6 +45,9 @@ class ModernAuth {
         }, 300000);
       });
 
+      // Random state ties the callback to this login attempt (blocks login CSRF).
+      this.oauthState = require('crypto').randomBytes(24).toString('hex');
+
       // Start a temporary local server at the exact redirect URI used in the OAuth request.
       await this.startTempServer(redirect, oauth2Client);
       
@@ -52,7 +55,8 @@ class ModernAuth {
       const authUrl = oauth2Client.generateAuthUrl({
         access_type: 'offline',
         scope: scopes,
-        prompt: 'consent'
+        prompt: 'consent',
+        state: this.oauthState
       });
 
       console.log(chalk.cyan('🔗 Please visit this URL to authorize:'));
@@ -116,12 +120,17 @@ class ModernAuth {
       if (url.pathname === redirect.pathname) {
         const code = url.searchParams.get('code');
         const error = url.searchParams.get('error');
+        if ((code || error) && url.searchParams.get('state') !== this.oauthState) {
+          res.writeHead(400, { 'Content-Type': 'text/plain' });
+          res.end('OAuth state mismatch. Start the sign-in again.');
+          return;
+        }
         
         if (error) {
           res.writeHead(400, { 'Content-Type': 'text/html' });
           res.end(`
             <h1>❌ Authorization Error</h1>
-            <p>${error}</p>
+            <p>${String(error).replace(/[^\w .:-]/g, '')}</p>
             <p>You can close this window.</p>
           `);
           this.rejectAuth(new Error(`Authorization error: ${error}`));
@@ -178,7 +187,10 @@ class ModernAuth {
     
     await new Promise((resolve, reject) => {
       this.server.once('error', reject);
-      this.server.listen(redirect.port, redirect.hostname, resolve);
+      // In Docker the browser reaches us through a published port, so the
+      // server must bind the container interface (OAUTH_LISTEN_HOST=0.0.0.0);
+      // compose publishes that port on the host's 127.0.0.1 only.
+      this.server.listen(redirect.port, process.env.OAUTH_LISTEN_HOST || redirect.hostname, resolve);
     });
     console.log(chalk.gray(`Temporary OAuth server started on ${redirect.uri}`));
   }
