@@ -19,6 +19,13 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 COPY package.json package-lock.json ./
 RUN npm ci --omit=dev && npx playwright install chromium --with-deps
 
+# Subscription CLIs (Claude Code + OpenAI Codex) so text generation can use a
+# logged-in plan instead of API keys. Logins live in /home/node/.claude and
+# /home/node/.codex, which docker-compose mounts from ./cli-auth/.
+RUN npm install -g @anthropic-ai/claude-code @openai/codex && npm cache clean --force
+ENV CLAUDE_CONFIG_DIR=/home/node/.claude \
+    CODEX_HOME=/home/node/.codex
+
 COPY . .
 
 RUN mkdir -p /app/data /app/config /app/logs /app/uploads /app/temp \

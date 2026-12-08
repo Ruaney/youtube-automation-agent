@@ -1,5 +1,6 @@
 const OpenAI = require('openai');
 const { Logger } = require('./logger');
+const { CliTextProvider } = require('./cli-text-provider');
 
 const GEMINI_MODELS = [
   'gemini-4-hydrogen',
@@ -82,6 +83,24 @@ const PROVIDERS = {
     baseURLEnvKey: 'OLLAMA_BASE_URL',
     local: true,
   },
+  // Subscription CLIs instead of API keys. Enable with CLAUDE_CLI=1 or CODEX_CLI=1
+  // (or pick them in the walkthrough). The CLI must be logged in inside the container.
+  claude_cli: {
+    name: 'Claude Code CLI (subscription)',
+    defaultModel: 'cli-default',
+    models: ['cli-default', 'sonnet', 'opus', 'haiku'],
+    envKey: 'CLAUDE_CLI',
+    local: true,
+    cli: 'claude',
+  },
+  codex_cli: {
+    name: 'OpenAI Codex CLI (subscription)',
+    defaultModel: 'cli-default',
+    models: ['cli-default'],
+    envKey: 'CODEX_CLI',
+    local: true,
+    cli: 'codex',
+  },
   local_llm: {
     name: 'Local OpenAI-Compatible (LM Studio / vLLM)',
     baseURL: 'http://127.0.0.1:1234/v1',
@@ -98,6 +117,7 @@ class AITextService {
     this.logger = new Logger('AITextService');
     this.client = null;
     this.gemini = null;
+    this.cli = null;
     this.model = null;
     this.defaultModel = null;
     this.providerName = null;
@@ -162,6 +182,14 @@ class AITextService {
   }
 
   _initOpenAICompatible(preset, apiKey, model) {
+    if (preset.cli) {
+      this.cli = new CliTextProvider(preset.cli, { model: model && model !== 'cli-default' ? model : '' });
+      this.defaultModel = model || preset.defaultModel;
+      this.model = this.defaultModel;
+      this.providerName = preset.name;
+      this.logger.info(`${preset.name} initialized`);
+      return;
+    }
     this.client = new OpenAI({ apiKey, baseURL: preset.baseURL });
     this.defaultModel = model || preset.defaultModel;
     this.model = this.defaultModel;
@@ -192,6 +220,10 @@ class AITextService {
     const model = options.model || this.model;
     const maxTokens = options.maxTokens || 2048;
     const temperature = options.temperature ?? 0.7;
+
+    if (this.cli) {
+      return this.cli.generate(prompt, { model });
+    }
 
     if (this.gemini) {
       const config = { maxOutputTokens: maxTokens };
@@ -319,7 +351,7 @@ class AITextService {
   }
 
   isAvailable() {
-    return !!(this.client || this.gemini);
+    return !!(this.client || this.gemini || this.cli);
   }
 }
 

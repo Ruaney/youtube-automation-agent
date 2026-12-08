@@ -27,11 +27,18 @@ services:
       - VIDEO_PROVIDER=${VIDEO_PROVIDER:-slideshow}
       - VIDEO_MOTION_EFFECT=${VIDEO_MOTION_EFFECT:-kenburns}
       - CHANNEL_NAME=${CHANNEL_NAME:-Your Channel Name}
+      # Use a logged-in CLI instead of an API key: set ONE of these to 1 in .env
+      - CLAUDE_CLI=${CLAUDE_CLI:-}
+      - CODEX_CLI=${CODEX_CLI:-}
+      - CLAUDE_CLI_MODEL=${CLAUDE_CLI_MODEL:-}
+      - CODEX_CLI_MODEL=${CODEX_CLI_MODEL:-}
     volumes:
       - ./data:/app/data
       - ./config:/app/config
       - ./logs:/app/logs
       - ./uploads:/app/uploads
+      - ./cli-auth/claude:/home/node/.claude
+      - ./cli-auth/codex:/home/node/.codex
 
   # Optional 100% local LLM stack: run `docker compose --profile local up`
   ollama:
