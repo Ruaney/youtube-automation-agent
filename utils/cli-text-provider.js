@@ -118,7 +118,11 @@ class CliTextProvider {
       child.on('close', (code) => {
         clearTimeout(timer);
         if (killed) return reject(new Error(`${this.name} timed out or produced too much output`));
-        if (code !== 0) return reject(new Error(`${this.name} exited with code ${code}: ${err.trim().slice(-500)}`));
+        if (code !== 0) {
+          // Some CLIs (claude -p) print the real reason on stdout, not stderr.
+          const detail = [err.trim(), out.trim()].filter(Boolean).join(' | ').replace(/\s+/g, ' ');
+          return reject(new Error(`${this.name} exited with code ${code}: ${detail.slice(-500) || '(no output)'}`));
+        }
         resolve(out);
       });
       child.stdin.end(input);

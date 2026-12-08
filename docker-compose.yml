@@ -33,6 +33,7 @@ services:
       - CHANNEL_NAME=${CHANNEL_NAME:-Your Channel Name}
       # Use a logged-in CLI instead of an API key: set ONE of these to 1 in .env
       - AI_USE_ALL=${AI_USE_ALL:-}
+      - AI_TEMPLATE_FALLBACK=${AI_TEMPLATE_FALLBACK:-}
       - TRIBE_URL=${TRIBE_URL:-}
       - OAUTH_LISTEN_HOST=0.0.0.0
       - YOUTUBE_REDIRECT_URI=${YOUTUBE_REDIRECT_URI:-http://127.0.0.1:8765/}

@@ -488,6 +488,10 @@ Avoid fabricated claims and unsupported numbers.`;
         createdAt: new Date().toISOString()
       };
     } catch (error) {
+      if (String(process.env.AI_TEMPLATE_FALLBACK ?? 'true').toLowerCase() === 'false') {
+        // AI_TEMPLATE_FALLBACK=false: fail the job instead of shipping template filler.
+        throw new Error(`AI text generation failed and template fallback is disabled: ${error.message}`);
+      }
       this.logger.warn(`AI content strategy failed; using template fallback: ${error.message}`);
       return null;
     }
