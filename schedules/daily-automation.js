@@ -238,6 +238,10 @@ class DailyAutomation {
   }
 
   async processPublishQueue() {
+    if (!this.agents?.publishing?.processPublishQueue) {
+      // No YouTube connection in this workspace yet: nothing to publish.
+      return 0;
+    }
     try {
       const published = await this.agents.publishing.processPublishQueue();
       
