@@ -823,20 +823,58 @@ class AIVideoGenerator {
 
   async renderMediaTimeline(segments, outputPath) {
     const args = ['-y'];
-    for (const segment of segments) {
+    const MEDIA_EXT = new Set(['.png', '.jpg', '.jpeg', '.webp', '.mp4', '.mov', '.webm', '.mkv']);
+    const cardDir = await fs.mkdtemp(path.join(require('os').tmpdir(), 'cards-'));
+    const cards = [];
+    for (const [index, segment] of segments.entries()) {
       const duration = Number(segment.duration).toFixed(2);
-      if (segment.type === 'image') args.push('-loop', '1', '-t', duration, '-framerate', '30', '-i', segment.path);
-      // Loop short clips to fill their slot, but bound the input: an unbounded
-      // -stream_loop keeps FFmpeg decoding long after trim has what it needs.
-      else args.push('-stream_loop', '-1', '-t', duration, '-i', segment.path);
+      const ext = path.extname(String(segment.path || '')).toLowerCase();
+      const usable = MEDIA_EXT.has(ext) && await fs.access(segment.path).then(() => true).catch(() => false);
+      if (!usable) {
+        // Placeholder asset (no image provider): render a dark title card
+        // instead of failing the whole timeline.
+        const cardPath = path.join(cardDir, `card_${index}.png`);
+        await this.renderTitleCard(segment.label || segment.text || '', cardPath);
+        cards[index] = cardPath;
+        args.push('-loop', '1', '-t', duration, '-framerate', '30', '-i', cardPath);
+      } else if (segment.type === 'image') {
+        args.push('-loop', '1', '-t', duration, '-framerate', '30', '-i', segment.path);
+      } else {
+        // Loop short clips to fill their slot, but bound the input: an unbounded
+        // -stream_loop keeps FFmpeg decoding long after trim has what it needs.
+        args.push('-stream_loop', '-1', '-t', duration, '-i', segment.path);
+      }
     }
-    const filters = segments.map((segment, index) =>
-      `[${index}:v]scale=1920:1080:force_original_aspect_ratio=decrease,pad=1920:1080:(ow-iw)/2:(oh-ih)/2:black,fps=30,format=yuv420p,trim=duration=${Number(segment.duration).toFixed(2)},setpts=PTS-STARTPTS[v${index}]`
-    );
+    const filters = segments.map((segment, index) => {
+      return `[${index}:v]scale=1920:1080:force_original_aspect_ratio=decrease,pad=1920:1080:(ow-iw)/2:(oh-ih)/2:black,fps=30,format=yuv420p,trim=duration=${Number(segment.duration).toFixed(2)},setpts=PTS-STARTPTS[v${index}]`;
+    });
     filters.push(`${segments.map((_, index) => `[v${index}]`).join('')}concat=n=${segments.length}:v=1:a=0[vout]`);
     args.push('-filter_complex', filters.join(';'), '-map', '[vout]', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', outputPath);
-    await runFFmpeg(args);
+    try {
+      await runFFmpeg(args);
+    } finally {
+      await fs.rm(cardDir, { recursive: true, force: true }).catch(() => {});
+    }
     return outputPath;
+  }
+
+  // Dark "case file" title card (SVG -> PNG via sharp; the bundled FFmpeg has no drawtext).
+  async renderTitleCard(label, outPath) {
+    const sharp = require('sharp');
+    const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&apos;' }[c]));
+    const words = String(label || '').replace(/\s+/g, ' ').trim().slice(0, 90).split(' ');
+    const lines = [];
+    for (const word of words) {
+      const last = lines[lines.length - 1];
+      if (last && (last + ' ' + word).length <= 30) lines[lines.length - 1] = last + ' ' + word;
+      else lines.push(word);
+    }
+    const shown = lines.slice(0, 3);
+    const top = 540 - (shown.length - 1) * 45;
+    const text = shown.map((line, i) => `<text x="960" y="${top + i * 90}" text-anchor="middle" font-family="DejaVu Sans, sans-serif" font-weight="700" font-size="72" fill="#E8E2D0">${esc(line)}</text>`).join('');
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="1080"><rect width="1920" height="1080" fill="#0b0b10"/><text x="120" y="140" font-family="DejaVu Sans Mono, monospace" font-size="34" fill="#C42420" letter-spacing="6">CASE FILE</text>${text}<rect x="800" y="${top + shown.length * 90 - 30}" width="320" height="6" fill="#C42420"/></svg>`;
+    await sharp(Buffer.from(svg)).png().toFile(outPath);
+    return outPath;
   }
 
   async filterLocalImageAssets(visualAssets = []) {
