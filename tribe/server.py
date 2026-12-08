@@ -44,9 +44,26 @@ def seg_start(seg, i):
 def score(path):
     import numpy as np
 
+    import shutil
+    import tempfile
+
     m = model()
-    events = m.get_events_dataframe(video_path=path)
-    preds, segments = m.predict(events=events)
+    # The data folder is mounted read-only and TRIBE writes its audio/frames
+    # next to the input, so work on a private copy.
+    work = tempfile.mkdtemp(prefix="tribe-")
+    try:
+        local = os.path.join(work, "input" + os.path.splitext(path)[1])
+        shutil.copyfile(path, local)
+        events = m.get_events_dataframe(video_path=local)
+        preds, segments = m.predict(events=events)
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+    return _report(preds, segments)
+
+
+def _report(preds, segments):
+    import numpy as np
+
     preds = np.asarray(preds, dtype="float64")  # (timesteps, vertices)
     if preds.ndim != 2 or preds.shape[0] < 2:
         raise ValueError(f"unexpected prediction shape {preds.shape}")

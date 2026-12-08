@@ -55,7 +55,7 @@ function scriptScenes(script = {}) {
   if (script.callToAction) {
     const cta = script.callToAction;
     const scriptText = [cta.subscribe, cta.like, cta.comment, cta.nextVideo]
-      .filter(value => typeof value === 'string').join(' ');
+      .filter(value => typeof value === 'string' && value.trim()).join(' ');
     if (scriptText) scenes.push({
       label: 'Call to action', scriptText,
       prompt: `${scriptText}. Clean closing visual with open composition, no captions or on-screen text.`

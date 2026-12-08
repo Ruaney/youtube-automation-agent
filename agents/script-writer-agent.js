@@ -111,9 +111,11 @@ Return only valid JSON with this exact shape:
 {
   "title": "compelling title under 100 characters",
   "hook": "opening hook in one sentence",
+  "introduction": "1-2 spoken sentences that set up the story in the channel's voice (no generic greeting)",
   "sections": [
     { "title": "section title", "content": ["spoken script bullet"], "duration": 60 }
   ],
+  "conclusion": "1-2 spoken sentences that close the story (no generic recap)",
   "cta": "clear call to action",
   "claims": [
     { "text": "specific factual claim a reviewer must verify", "riskLevel": "standard|high", "sourceUrls": ["exact supplied source URL"] }
@@ -153,12 +155,14 @@ Avoid fabricated statistics, unsupported claims, and fake urgency. List every ex
       return {
         title: String(parsed.title).slice(0, 100),
         hook: this.normalizeAIHook(parsed.hook),
-        introduction: await this.generateIntroduction(strategy),
+        // Use the AI's own intro/outro; never splice generic template lines
+        // ("Hey everyone, welcome back…") into an AI-written script.
+        introduction: this.normalizeAIBookend(parsed.introduction, 'introduction'),
         mainContent: {
           sections,
           totalDuration: this.calculateSectionsDuration(sections)
         },
-        conclusion: await this.generateConclusion(strategy),
+        conclusion: this.normalizeAIBookend(parsed.conclusion, 'conclusion'),
         callToAction: this.normalizeAICTA(parsed.cta, strategy),
         duration: this.estimateDuration({ sections }),
         tone: template.tone,
@@ -247,6 +251,15 @@ Avoid fabricated statistics, unsupported claims, and fake urgency. List every ex
     })).filter(item => item.text);
   }
 
+  normalizeAIBookend(text, kind) {
+    const line = String(Array.isArray(text) ? text.join(' ') : (text || '')).trim();
+    if (!line) return null;
+    if (kind === 'introduction') {
+      return { greeting: '', topicIntro: line, valueProposition: '', credibility: '', duration: '0:05-0:20' };
+    }
+    return { type: 'conclusion', title: 'Closing', recap: [line], finalThought: '', duration: '20 seconds' };
+  }
+
   normalizeAICTA(cta, strategy) {
     if (cta && typeof cta === 'object') {
       return {
@@ -259,6 +272,9 @@ Avoid fabricated statistics, unsupported claims, and fake urgency. List every ex
       };
     }
 
+    if (cta) {
+      return { type: 'call_to_action', subscribe: String(cta), like: '', comment: '', nextVideo: '', duration: '10 seconds' };
+    }
     return {
       type: 'call_to_action',
       subscribe: String(cta || `Subscribe for more practical videos about ${strategy.topic}.`),
@@ -694,11 +710,10 @@ Avoid fabricated statistics, unsupported claims, and fake urgency. List every ex
     fullScript += `${script.hook.text}\n\n`;
     
     // Introduction
-    fullScript += `[${script.introduction.duration}] INTRODUCTION\n`;
-    fullScript += `${script.introduction.greeting}\n`;
-    fullScript += `${script.introduction.topicIntro}\n`;
-    fullScript += `${script.introduction.valueProposition}\n`;
-    fullScript += `${script.introduction.credibility}\n\n`;
+    if (script.introduction) {
+      fullScript += `[${script.introduction.duration}] INTRODUCTION\n`;
+      fullScript += [script.introduction.greeting, script.introduction.topicIntro, script.introduction.valueProposition, script.introduction.credibility].filter(Boolean).join('\n') + '\n\n';
+    }
     
     // Main Content
     fullScript += 'MAIN CONTENT\n';
@@ -739,18 +754,18 @@ Avoid fabricated statistics, unsupported claims, and fake urgency. List every ex
     }
     
     // Conclusion
-    fullScript += `[${script.conclusion.duration}] CONCLUSION\n`;
-    script.conclusion.recap.forEach(line => {
-      fullScript += `${line}\n`;
-    });
-    fullScript += `\n${script.conclusion.finalThought}\n\n`;
+    if (script.conclusion) {
+      fullScript += `[${script.conclusion.duration}] CONCLUSION\n`;
+      script.conclusion.recap.forEach(line => {
+        fullScript += `${line}\n`;
+      });
+      if (script.conclusion.finalThought) fullScript += `\n${script.conclusion.finalThought}\n`;
+      fullScript += '\n';
+    }
     
     // Call to Action
     fullScript += `[${script.callToAction.duration}] CALL TO ACTION\n`;
-    fullScript += `${script.callToAction.subscribe}\n`;
-    fullScript += `${script.callToAction.like}\n`;
-    fullScript += `${script.callToAction.comment}\n`;
-    fullScript += `${script.callToAction.nextVideo}\n\n`;
+    fullScript += [script.callToAction.subscribe, script.callToAction.like, script.callToAction.comment, script.callToAction.nextVideo].filter(Boolean).join('\n') + '\n\n';
     
     // Metadata
     fullScript += '═'.repeat(50) + '\n';

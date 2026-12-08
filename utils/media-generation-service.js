@@ -52,8 +52,9 @@ class MediaGenerationService {
         prompt: `${section.title || ''}. ${detail}`.trim() + '. Cinematic explanatory B-roll, natural motion, coherent lighting, no captions or on-screen text.'
       });
     }
-    if (script.conclusion?.finalThought) {
-      prompts.push({ label: 'Conclusion', prompt: `${script.conclusion.finalThought}. Memorable cinematic closing shot, no captions or on-screen text.` });
+    const closing = script.conclusion?.finalThought || (script.conclusion?.recap || []).join(' ');
+    if (closing) {
+      prompts.push({ label: 'Conclusion', prompt: `${closing}. Memorable cinematic closing shot, no captions or on-screen text.` });
     }
 
     const clipDuration = Number(settings.clipDuration || 8);
