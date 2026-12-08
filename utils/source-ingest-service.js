@@ -1,4 +1,34 @@
 const { Logger } = require('./logger');
+const dns = require('dns').promises;
+const net = require('net');
+
+// True for loopback, private, link-local, CGNAT, unspecified, multicast and IPv4-mapped forms of those.
+function isPrivateAddress(ip) {
+  let addr = String(ip).toLowerCase().replace(/^\[|\]$/g, '');
+  const mapped = addr.match(/^::ffff:(\d+\.\d+\.\d+\.\d+)$/) || addr.match(/^::ffff:([0-9a-f]{1,4}):([0-9a-f]{1,4})$/);
+  if (mapped) {
+    addr = mapped[2] !== undefined
+      ? [parseInt(mapped[1], 16) >> 8, parseInt(mapped[1], 16) & 255, parseInt(mapped[2], 16) >> 8, parseInt(mapped[2], 16) & 255].join('.')
+      : mapped[1];
+  }
+  if (net.isIPv4(addr)) {
+    const [a, b] = addr.split('.').map(Number);
+    return a === 0 || a === 10 || a === 127 || (a === 169 && b === 254) || (a === 172 && b >= 16 && b <= 31) ||
+      (a === 192 && b === 168) || (a === 100 && b >= 64 && b <= 127) || a >= 224;
+  }
+  if (net.isIPv6(addr)) {
+    return addr === '::' || addr === '::1' || /^f[cd]/.test(addr) || /^fe[89ab]/.test(addr) || /^ff/.test(addr) || /^::ffff:/.test(addr);
+  }
+  return true;
+}
+
+async function assertPublicResolution(parsed) {
+  const host = parsed.hostname.replace(/^\[|\]$/g, '');
+  const ips = net.isIP(host) ? [host] : (await dns.lookup(host, { all: true })).map(r => r.address);
+  if (!ips.length || ips.some(isPrivateAddress)) {
+    throw new Error('Private, loopback, and local network URLs cannot be ingested');
+  }
+}
 
 const MAX_RESPONSE_BYTES = 2 * 1024 * 1024;
 const BLOCKED_HOST_PATTERNS = [
@@ -28,7 +58,8 @@ function assertSafePublicUrl(rawUrl) {
     throw new Error('Only http:// and https:// URLs are supported');
   }
   const hostname = parsed.hostname.toLowerCase();
-  if (!hostname || BLOCKED_HOST_PATTERNS.some(pattern => pattern.test(hostname))) {
+  if (!hostname || BLOCKED_HOST_PATTERNS.some(pattern => pattern.test(hostname)) ||
+      (net.isIP(hostname.replace(/^\[|\]$/g, '')) && isPrivateAddress(hostname))) {
     throw new Error('Private, loopback, and local network URLs cannot be ingested');
   }
   return parsed;
@@ -130,13 +161,25 @@ class SourceIngestService {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), this.timeoutMs);
     try {
-      const response = await this.fetchImpl(url, {
-        headers: {
-          'User-Agent': 'youtube-automation-agent/source-ingest',
-          ...headers
-        },
-        signal: controller.signal
-      });
+      // Follow redirects by hand so every hop is re-checked (SSRF via redirect).
+      let current = url;
+      let response;
+      for (let hop = 0; hop < 5; hop += 1) {
+        const parsed = assertSafePublicUrl(current);
+        if (this.fetchImpl === globalThis.fetch) await assertPublicResolution(parsed);
+        response = await this.fetchImpl(parsed.toString(), {
+          headers: {
+            'User-Agent': 'youtube-automation-agent/source-ingest',
+            ...headers
+          },
+          redirect: 'manual',
+          signal: controller.signal
+        });
+        const location = response.status >= 300 && response.status < 400 ? response.headers?.get?.('location') : null;
+        if (!location) break;
+        current = new URL(location, parsed).toString();
+        if (hop === 4) throw new Error('Too many redirects');
+      }
       if (!response.ok) {
         throw new Error(`Request to ${url} failed with HTTP ${response.status}`);
       }
@@ -332,6 +375,7 @@ class SourceIngestService {
 module.exports = {
   SourceIngestService,
   assertSafePublicUrl,
+  isPrivateAddress,
   stripHtmlToStructuredText,
   extractMarkdownPoints
 };

@@ -679,7 +679,37 @@ class YouTubeAutomationAgent {
     };
   }
 
+  // Blocks DNS rebinding (unknown Host header) and cross-site writes (CSRF).
+  // A browser on any website can reach 127.0.0.1, so loopback alone is not trust.
+  requestOriginGuard() {
+    const extra = String(process.env.ALLOWED_HOSTS || '').split(',').map(h => h.trim().toLowerCase()).filter(Boolean);
+    const hostOk = (host = '') => {
+      const h = String(host).toLowerCase().replace(/:\d+$/, '').replace(/^\[|\]$/g, '');
+      return ['localhost', '127.0.0.1', '::1'].includes(h) || extra.includes(h);
+    };
+    return (req, res, next) => {
+      if (!hostOk(req.get('host'))) {
+        return res.status(421).json({ success: false, error: 'Host not allowed. Add it to ALLOWED_HOSTS.' });
+      }
+      if (['GET', 'HEAD', 'OPTIONS'].includes(req.method)) return next();
+      const site = req.get('sec-fetch-site');
+      if (site && !['same-origin', 'none'].includes(site)) {
+        return res.status(403).json({ success: false, error: 'Cross-site request blocked' });
+      }
+      const origin = req.get('origin') || req.get('referer');
+      if (origin) {
+        let originHost = '';
+        try { originHost = new URL(origin).host; } catch (_e) { /* invalid */ }
+        if (!originHost || originHost.toLowerCase() !== String(req.get('host')).toLowerCase()) {
+          return res.status(403).json({ success: false, error: 'Cross-origin request blocked' });
+        }
+      }
+      return next();
+    };
+  }
+
   setupAPI() {
+    this.app.use(this.requestOriginGuard());
     this.app.use(express.json({ limit: '1mb' }));
     this.app.use(express.static(path.join(__dirname, 'dashboard')));
 

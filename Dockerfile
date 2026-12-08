@@ -21,7 +21,10 @@ RUN npm ci --omit=dev && npx playwright install chromium --with-deps
 
 COPY . .
 
-RUN mkdir -p /app/data /app/config /app/logs /app/uploads /app/temp
+RUN mkdir -p /app/data /app/config /app/logs /app/uploads /app/temp \
+    && chown -R node:node /app /ms-playwright
+
+USER node
 
 EXPOSE 3456
 
