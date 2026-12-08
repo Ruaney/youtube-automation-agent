@@ -124,6 +124,49 @@ class AITextService {
     const allowEnv = options.allowEnvFallback !== false;
 
     this._init(credentials || {}, allowEnv);
+
+    // AI_USE_ALL=1: keep every configured provider as a fallback chain.
+    // If the active one fails (quota, rate limit, CLI error) the next is tried.
+    this.fallbacks = [];
+    if (allowEnv && !options.noChain && /^(1|true|yes|all)$/i.test(process.env.AI_USE_ALL || '')) {
+      this._buildFallbacks();
+    }
+  }
+
+  _buildFallbacks() {
+    const seen = new Set([this.providerName]);
+    const add = (service) => {
+      if (service.isAvailable() && !seen.has(service.providerName)) {
+        seen.add(service.providerName);
+        this.fallbacks.push(service);
+      }
+    };
+    for (const [id, preset] of Object.entries(PROVIDERS)) {
+      const envVal = process.env[preset.envKey];
+      const localBaseVal = preset.local && preset.baseURLEnvKey ? process.env[preset.baseURLEnvKey] : null;
+      if (!envVal && !localBaseVal) continue;
+      const model =
+        (id === 'openai' ? process.env.OPENAI_MODEL : null) ||
+        (id === 'ollama' ? process.env.OLLAMA_MODEL : null) ||
+        (id === 'local_llm' ? process.env.LOCAL_LLM_MODEL : null) ||
+        (id === 'claude_cli' ? process.env.CLAUDE_CLI_MODEL : null) ||
+        (id === 'codex_cli' ? process.env.CODEX_CLI_MODEL : null) ||
+        undefined;
+      add(new AITextService(
+        { aiProvider: { provider: id, apiKey: preset.local ? undefined : envVal, model } },
+        { noChain: true }
+      ));
+    }
+    if (process.env.GEMINI_API_KEY) {
+      add(new AITextService({ gemini: { apiKey: process.env.GEMINI_API_KEY } }, { noChain: true }));
+    }
+    if (this.fallbacks.length) {
+      this.logger.info(`Fallback chain: ${[this.providerName, ...this.fallbacks.map((f) => f.providerName)].join(' -> ')}`);
+    }
+  }
+
+  providerChain() {
+    return [this.providerName, ...this.fallbacks.map((f) => f.providerName)].filter(Boolean);
   }
 
   _init(credentials, allowEnv = true) {
@@ -217,6 +260,24 @@ class AITextService {
   }
 
   async generateText(prompt, options = {}) {
+    if (!this.fallbacks || !this.fallbacks.length) return this._generateOwn(prompt, options);
+    const attempts = [this, ...this.fallbacks];
+    let lastError = null;
+    for (const service of attempts) {
+      if (!service.isAvailable()) continue;
+      try {
+        // A model override only applies to the primary provider.
+        const opts = service === this ? options : { ...options, model: undefined };
+        return await service._generateOwn(prompt, opts);
+      } catch (error) {
+        lastError = error;
+        this.logger.warn(`${service.providerName} failed (${error.message}); trying next provider`);
+      }
+    }
+    throw lastError || new Error('No AI text provider configured');
+  }
+
+  async _generateOwn(prompt, options = {}) {
     const model = options.model || this.model;
     const maxTokens = options.maxTokens || 2048;
     const temperature = options.temperature ?? 0.7;
@@ -351,7 +412,7 @@ class AITextService {
   }
 
   isAvailable() {
-    return !!(this.client || this.gemini || this.cli);
+    return !!(this.client || this.gemini || this.cli || (this.fallbacks && this.fallbacks.length));
   }
 }
 

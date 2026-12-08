@@ -28,6 +28,7 @@ services:
       - VIDEO_MOTION_EFFECT=${VIDEO_MOTION_EFFECT:-kenburns}
       - CHANNEL_NAME=${CHANNEL_NAME:-Your Channel Name}
       # Use a logged-in CLI instead of an API key: set ONE of these to 1 in .env
+      - AI_USE_ALL=${AI_USE_ALL:-}
       - CLAUDE_CLI=${CLAUDE_CLI:-}
       - CODEX_CLI=${CODEX_CLI:-}
       - CLAUDE_CLI_MODEL=${CLAUDE_CLI_MODEL:-}
