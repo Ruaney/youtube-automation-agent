@@ -1,0 +1,11 @@
+# NVIDIA GPU for the TRIBE scorer:
+#   docker compose -f docker-compose.yml -f docker-compose.gpu.yml --profile tribe up -d
+services:
+  tribe:
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]

@@ -2202,6 +2202,13 @@ class YouTubeAutomationAgent {
     productionData.discoverability = this.discoverability
       ? await this.discoverability.auditProduction(productionData, profile, 'youtube')
       : null;
+    // Optional TRIBE v2 attention estimate (advisory; only when TRIBE_URL is set).
+    const { AttentionScorer } = require('./utils/attention-scorer');
+    const attentionScorer = new AttentionScorer();
+    if (attentionScorer.isEnabled()) {
+      productionData.attention = await attentionScorer.scoreProduction(productionData);
+      this.logger.info(`Attention estimate: ${productionData.attention?.status}${productionData.attention?.dips ? `, ${productionData.attention.dips.length} flat stretch(es)` : ''}`);
+    }
     this.logger.info(`Content saved with ID: ${contentId}`);
 
     // Step 6: Quality and approval gate

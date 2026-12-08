@@ -120,6 +120,20 @@ class OperatorService {
       ));
     }
 
+    const attention = production.attention;
+    if (attention) {
+      const fmt = (t) => `${Math.floor(t / 60)}:${String(Math.round(t % 60)).padStart(2, '0')}`;
+      const dips = attention.dips || [];
+      checks.push(this.check(
+        'attention_estimate',
+        attention.status === 'scored' && dips.length === 0,
+        attention.status !== 'scored'
+          ? `TRIBE v2 attention estimate unavailable${attention.error ? `: ${attention.error}` : ''}`
+          : `Predicted attention (TRIBE v2, advisory): hook ${attention.hookScore ?? 'n/a'}/100${dips.length ? `; flat stretches at ${dips.map(d => `${fmt(d.start)}–${fmt(d.end)}`).join(', ')}` : '; no flat stretches'}`,
+        false
+      ));
+    }
+
     if (scenes.length) {
       const invalidScenes = scenes.filter(scene =>
         !scene.assetPath || ['missing_asset', 'failed', 'generating', 'needs_rebuild', 'visual_stale'].includes(scene.status) ||

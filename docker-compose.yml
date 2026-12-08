@@ -33,6 +33,7 @@ services:
       - CHANNEL_NAME=${CHANNEL_NAME:-Your Channel Name}
       # Use a logged-in CLI instead of an API key: set ONE of these to 1 in .env
       - AI_USE_ALL=${AI_USE_ALL:-}
+      - TRIBE_URL=${TRIBE_URL:-}
       - OAUTH_LISTEN_HOST=0.0.0.0
       - YOUTUBE_REDIRECT_URI=${YOUTUBE_REDIRECT_URI:-http://127.0.0.1:8765/}
       - TARGET_AUDIENCE=${TARGET_AUDIENCE:-}
@@ -63,5 +64,21 @@ services:
     volumes:
       - ollama_models:/root/.ollama
 
+  # Optional TRIBE v2 attention estimate (Meta, CC BY-NC 4.0 — non-commercial):
+  # `docker compose --profile tribe up -d`, then set TRIBE_URL=http://tribe:8090
+  # No published port: only the agent container can reach it.
+  tribe:
+    build: ./tribe
+    profiles: ["tribe"]
+    container_name: yaa-tribe
+    restart: unless-stopped
+    environment:
+      - HF_TOKEN=${HF_TOKEN:-}
+      - TRIBE_ALLOWED_ROOT=/app/data
+    volumes:
+      - ./data:/app/data:ro
+      - tribe_cache:/cache
+
 volumes:
   ollama_models:
+  tribe_cache:
