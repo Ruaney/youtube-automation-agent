@@ -14,6 +14,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     curl \
     fonts-liberation \
     fonts-dejavu-core \
+    python3-venv \
     && rm -rf /var/lib/apt/lists/*
 
 COPY package.json package-lock.json ./
@@ -25,6 +26,10 @@ RUN npm ci --omit=dev && npx playwright install chromium --with-deps
 RUN npm install -g @anthropic-ai/claude-code @openai/codex && npm cache clean --force
 ENV CLAUDE_CONFIG_DIR=/home/node/.claude \
     CODEX_HOME=/home/node/.codex
+
+# Free narration with no API key: Microsoft Edge neural voices (EDGE_TTS_VOICE).
+RUN python3 -m venv /opt/edge-tts && /opt/edge-tts/bin/pip install --no-cache-dir edge-tts \
+    && ln -s /opt/edge-tts/bin/edge-tts /usr/local/bin/edge-tts
 
 COPY . .
 
