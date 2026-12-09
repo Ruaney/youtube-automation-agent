@@ -33,6 +33,14 @@ services:
       - CHANNEL_NAME=${CHANNEL_NAME:-Your Channel Name}
       # Use a logged-in CLI instead of an API key: set ONE of these to 1 in .env
       - AI_USE_ALL=${AI_USE_ALL:-}
+      # Previously read by the code but never passed into the container:
+      - COMPETITOR_CHANNELS=${COMPETITOR_CHANNELS:-}
+      - DEFAULT_CAPTION_STYLE=${DEFAULT_CAPTION_STYLE:-}
+      - WEBSITE_URL=${WEBSITE_URL:-}
+      - SOCIAL_LINKS=${SOCIAL_LINKS:-}
+      - BUSINESS_EMAIL=${BUSINESS_EMAIL:-}
+      - SVG_ILLUSTRATIONS=${SVG_ILLUSTRATIONS:-}
+      - SVG_ART_STYLE=${SVG_ART_STYLE:-}
       - AI_TEMPLATE_FALLBACK=${AI_TEMPLATE_FALLBACK:-}
       - TRIBE_URL=${TRIBE_URL:-}
       - OAUTH_LISTEN_HOST=0.0.0.0
