@@ -8,7 +8,8 @@ ARG TRIBE_REF=main
 RUN git clone --depth 1 --branch ${TRIBE_REF} https://github.com/facebookresearch/tribev2 /opt/tribev2 \
     && pip install --no-cache-dir -e /opt/tribev2 \
     # TRIBE shells out to `uvx` (e.g. for transcription); uv provides it.
-    && pip install --no-cache-dir uv
+    && pip install --no-cache-dir uv \
+    && python -m spacy download en_core_web_lg
 RUN useradd -m -u 1000 tribe && mkdir -p /cache && chown tribe /cache
 COPY server.py /srv/server.py
 USER tribe
