@@ -487,6 +487,8 @@ class AIVideoGenerator {
             return stockPhotos.map(item => item.localPath);
           }
         }
+        const drawn = await this.illustrateWithAI(prompt, count);
+        if (drawn.length) return drawn;
         return await this.simulateVisualAssets(prompt, style, count);
       }
 
@@ -503,7 +505,35 @@ class AIVideoGenerator {
       return localPaths;
     } catch (error) {
       this.logger.error('Visual asset generation failed:', error);
+      const drawn = await this.illustrateWithAI(prompt, count);
+      if (drawn.length) return drawn;
       return await this.simulateVisualAssets(prompt, style, count);
+    }
+  }
+
+  // Fallback artwork: the text AI (CLI subscriptions) draws SVG scenes.
+  async illustrateWithAI(prompt, count = 1) {
+    try {
+      if (!this.svgIllustrator) {
+        const { SvgIllustrator } = require('./svg-illustrator');
+        const { AITextService } = require('./ai-text-service');
+        this.svgIllustrator = new SvgIllustrator(new AITextService(), this.logger);
+      }
+      if (!this.svgIllustrator.isAvailable()) return [];
+      const paths = [];
+      for (let i = 0; i < count; i++) {
+        const out = path.join(__dirname, '..', 'data', 'assets', `visual_svg_${Date.now()}_${i}.png`);
+        try {
+          paths.push(await this.svgIllustrator.illustrate(prompt, out));
+        } catch (error) {
+          this.logger.warn(`AI SVG illustration failed: ${error.message}`);
+        }
+      }
+      if (paths.length) this.logger.info(`Drew ${paths.length} scene illustration(s) with the AI text provider`);
+      return paths;
+    } catch (error) {
+      this.logger.warn(`AI SVG illustration unavailable: ${error.message}`);
+      return [];
     }
   }
 
