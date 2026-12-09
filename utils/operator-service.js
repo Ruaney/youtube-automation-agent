@@ -120,7 +120,7 @@ class OperatorService {
       ));
     }
 
-    const attention = production.attention;
+    const attention = production.attention || production.assets?.attention;
     if (attention) {
       const fmt = (t) => `${Math.floor(t / 60)}:${String(Math.round(t % 60)).padStart(2, '0')}`;
       const dips = attention.dips || [];

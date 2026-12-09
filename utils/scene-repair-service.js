@@ -592,6 +592,13 @@ class SceneRepairService {
       },
       sceneManifest: { count: scenes.length, version: 1, updatedAt: new Date().toISOString() }
     };
+    // Re-score attention on the rebuilt cut (TRIBE sidecar; advisory, optional).
+    try {
+      const { AttentionScorer } = require('./attention-scorer');
+      const scorer = new AttentionScorer();
+      if (scorer.isEnabled()) assets.attention = await scorer.scoreProduction({ assets });
+      else delete assets.attention;
+    } catch (_error) { /* advisory only */ }
     const timeline = { ...bundle.timeline, sceneRepairAt: new Date().toISOString(), captionsGenerated: new Date().toISOString(), readyForUpload: new Date().toISOString() };
     await this.db.updateProductionData({
       id: productionId, status: 'ready', assets, timeline,

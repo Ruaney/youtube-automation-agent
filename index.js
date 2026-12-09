@@ -2207,6 +2207,8 @@ class YouTubeAutomationAgent {
     const attentionScorer = new AttentionScorer();
     if (attentionScorer.isEnabled()) {
       productionData.attention = await attentionScorer.scoreProduction(productionData);
+      // Persist with the assets so later reviews/rebuilds still see it.
+      if (productionData.assets) productionData.assets.attention = productionData.attention;
       this.logger.info(`Attention estimate: ${productionData.attention?.status}${productionData.attention?.dips ? `, ${productionData.attention.dips.length} flat stretch(es)` : ''}`);
     }
     this.logger.info(`Content saved with ID: ${contentId}`);
