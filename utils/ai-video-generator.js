@@ -1224,6 +1224,13 @@ class AIVideoGenerator {
             z-index: 0;
         }
 
+        .lower-third {
+            position: absolute; left: 80px; bottom: 90px; z-index: 2;
+            padding: 14px 26px; background: rgba(8,8,12,0.72);
+            border-left: 6px solid #C42420; color: #E8E2D0;
+            font-size: 34px; letter-spacing: 1px; text-transform: uppercase;
+        }
+
         /* Darkens the image just enough to keep the slide text readable */
         .scrim {
             position: absolute;
@@ -1318,11 +1325,17 @@ class AIVideoGenerator {
       script.mainContent.sections.forEach((section, index) => {
         const assetIndex = Math.min(index + 1, visualAssets.length - 1);
         
-        slides.push(`
+        const esc = (t) => String(t || '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+        // With real artwork, let the picture carry the scene: a small lower-third
+        // label instead of truncated paragraphs pasted over the image.
+        slides.push(visualAssets[assetIndex] ? `
         <div class="slide">
-            ${visualAssets[assetIndex] ? `<img class="background-image" src="${visualAssets[assetIndex]}" /><div class="scrim"></div>` : ''}
+            <img class="background-image" src="${visualAssets[assetIndex]}" />
+            <div class="lower-third"><span>${esc(section.title)}</span></div>
+        </div>` : `
+        <div class="slide">
             <div class="content">
-                <h2>${section.title}</h2>
+                <h2>${esc(section.title)}</h2>
                 ${this.formatSectionContent(section)}
             </div>
         </div>`);
