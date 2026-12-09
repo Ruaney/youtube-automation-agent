@@ -443,6 +443,18 @@ Do not invent trend data, statistics, sources, URLs, or factual claims. Use only
       .slice(0, 10)
       .map(topic => topic.topic)
       .join(', ');
+    // Respect the saved channel strategy (pillars, constraints) when the
+    // operator leaves the topic blank, instead of chasing generic trends.
+    const channelStrategy = await this.db.getChannelStrategy?.().catch(() => null) || null;
+    const profile = await this.db.getChannelProfile?.().catch(() => null) || null;
+    const recentRows = await Promise.resolve(this.db.getAllRows?.("SELECT topic FROM content_strategies ORDER BY created_at DESC LIMIT 30")).catch(() => []) || [];
+    const strategyBlock = channelStrategy?.contentPillars?.length ? `
+Channel objective: ${channelStrategy.objective || ''}
+Channel audience: ${channelStrategy.audience || ''}
+Content pillars (the topic MUST fit one of these): ${channelStrategy.contentPillars.join(', ')}
+Constraints (must follow): ${channelStrategy.constraints || 'none'}
+Recent topics to avoid repeating: ${JSON.stringify(recentRows.map(row => row.topic))}
+When no topic is requested, pick ONE specific, real, well-documented case inside the pillars; ignore trending topics that do not fit the pillars.` : '';
     const prompt = `You are selecting a YouTube content strategy.
 Return only valid JSON with this exact shape:
 {
@@ -455,7 +467,7 @@ Return only valid JSON with this exact shape:
 
 Requested topic: ${requestedTopic || 'none'}
 Trending topics available: ${trendingTopics || 'Technology Trends'}
-Channel target audience: ${process.env.TARGET_AUDIENCE || 'General audience interested in educational content'}
+Channel target audience: ${profile?.targetAudience || process.env.TARGET_AUDIENCE || 'General audience interested in educational content'}${strategyBlock}
 Avoid fabricated claims and unsupported numbers.`;
 
     try {
