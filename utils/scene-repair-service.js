@@ -625,9 +625,22 @@ class SceneRepairService {
     for (const scene of scenes) {
       if (scene.narrationStatus === 'intentional_silence') {
         args.push('-f', 'lavfi', '-t', Number(scene.duration).toFixed(2), '-i', 'anullsrc=r=48000:cl=mono');
-      } else {
-        args.push('-i', scene.audioPath);
+        continue;
       }
+      // A scene clip can be empty/corrupt (e.g. sliced past the end of a shorter
+      // full narration). Re-voice that scene instead of failing the whole rebuild.
+      const playable = await this.videoGenerator.isUsableAudioFile(scene.audioPath) &&
+        await require('./ffmpeg').getMediaDuration(scene.audioPath).then(d => Number(d) > 0.2).catch(() => false);
+      if (!playable && scene.scriptText) {
+        const fixed = String(scene.audioPath || path.join(this.dataRoot, 'audio', 'scenes', productionId, `${String(scene.position).padStart(3, '0')}_fix.mp3`)).replace(/(\.[^.]+)?$/, '_fix.mp3');
+        await fs.mkdir(path.dirname(fixed), { recursive: true });
+        const generated = await this.videoGenerator.generateTTSAudio(scene.scriptText, fixed);
+        if (await this.videoGenerator.isUsableAudioFile(generated)) {
+          scene.audioPath = generated;
+          await this.db.updateProductionScene(productionId, scene.id, { audioPath: generated }).catch(() => {});
+        }
+      }
+      args.push('-i', scene.audioPath);
     }
     const filters = scenes.map((scene, index) => `[${index}:a]aresample=48000,apad,atrim=duration=${Number(scene.duration).toFixed(2)},asetpts=PTS-STARTPTS[a${index}]`);
     filters.push(`${scenes.map((_, index) => `[a${index}]`).join('')}concat=n=${scenes.length}:v=0:a=1[aout]`);
