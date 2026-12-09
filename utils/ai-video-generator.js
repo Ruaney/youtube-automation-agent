@@ -523,10 +523,13 @@ class AIVideoGenerator {
       const paths = [];
       for (let i = 0; i < count; i++) {
         const out = path.join(__dirname, '..', 'data', 'assets', `visual_svg_${Date.now()}_${i}.png`);
-        try {
-          paths.push(await this.svgIllustrator.illustrate(prompt, out));
-        } catch (error) {
-          this.logger.warn(`AI SVG illustration failed: ${error.message}`);
+        for (let attempt = 1; attempt <= 2; attempt++) {
+          try {
+            paths.push(await this.svgIllustrator.illustrate(prompt, out));
+            break;
+          } catch (error) {
+            this.logger.warn(`AI SVG illustration failed (attempt ${attempt}/2): ${error.message}`);
+          }
         }
       }
       if (paths.length) this.logger.info(`Drew ${paths.length} scene illustration(s) with the AI text provider`);
